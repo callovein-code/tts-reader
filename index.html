@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>TTS Reader</title>
+    <meta name="description" content="Paste or import an article and listen to it read aloud with your browser's voices." />
+    <meta name="theme-color" content="#f6f4ef" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./icons/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="TTS Reader" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <script>
+      // Apply the theme override before first paint to avoid a flash.
+      try {
+        var s = JSON.parse(localStorage.getItem('tts-reader:settings') || '{}');
+        if (s.theme === 'light' || s.theme === 'dark') document.documentElement.dataset.theme = s.theme;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="app-header">
+      <div class="app-header__inner">
+        <a class="brand" href="#/add" aria-label="TTS Reader home">
+          <img src="./icons/icon.svg" alt="" width="28" height="28" />
+          <span>TTS Reader</span>
+        </a>
+        <nav class="tabs" aria-label="Sections">
+          <a class="tab" href="#/add" data-route="add"><span data-icon="add"></span><span class="tab__label">Add</span></a>
+          <a class="tab" href="#/reader" data-route="reader"><span data-icon="book"></span><span class="tab__label">Reader</span></a>
+          <a class="tab" href="#/library" data-route="library"><span data-icon="library"></span><span class="tab__label">Library</span></a>
+          <a class="tab tab--icon" href="#/settings" data-route="settings" aria-label="Settings" title="Settings"><span data-icon="settings"></span></a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <!-- Add ------------------------------------------------------------ -->
+      <section id="view-add" class="view" data-view="add" aria-labelledby="add-heading" hidden>
+        <h1 id="add-heading" class="view-title">Listen to an article</h1>
+
+        <div class="card">
+          <div class="field-head">
+            <label for="paste-text" class="label">Paste text</label>
+            <div class="field-head__actions">
+              <button type="button" class="btn btn--ghost btn--small" id="paste-clipboard" hidden>
+                <span data-icon="paste"></span>Paste
+              </button>
+              <button type="button" class="btn btn--ghost btn--small" id="paste-clear">Clear</button>
+            </div>
+          </div>
+          <textarea
+            id="paste-text"
+            class="textarea"
+            rows="10"
+            placeholder="Paste an article here. The first line becomes its title."
+            spellcheck="false"
+          ></textarea>
+          <div class="row row--between row--wrap">
+            <p class="muted" id="paste-stats" aria-live="polite">0 words</p>
+            <button type="button" class="btn btn--primary btn--large" id="paste-read" disabled>
+              <span data-icon="play"></span>Read
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <label for="import-url" class="label">Or import from a link</label>
+          <form id="import-form" class="row row--wrap import-row" novalidate>
+            <input
+              id="import-url"
+              class="input"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              placeholder="https://example.com/article"
+              enterkeyhint="go"
+            />
+            <button type="submit" class="btn btn--secondary" id="import-btn"><span data-icon="link"></span>Import</button>
+          </form>
+          <p class="status" id="import-status" role="status" aria-live="polite" hidden></p>
+        </div>
+      </section>
+
+      <!-- Reader --------------------------------------------------------- -->
+      <section id="view-reader" class="view" data-view="reader" aria-label="Reader" hidden>
+        <div class="empty" id="reader-empty">
+          <h1 class="view-title">Nothing to read yet</h1>
+          <p class="muted">Paste some text or import a link, or open something from your library.</p>
+          <div class="row row--center row--wrap">
+            <a class="btn btn--primary" href="#/add">Add an article</a>
+            <a class="btn btn--secondary" href="#/library">Open library</a>
+          </div>
+        </div>
+
+        <article class="reader" id="reader" hidden>
+          <header class="reader__head">
+            <h1 class="reader__title" id="reader-title"></h1>
+            <p class="muted reader__meta" id="reader-meta"></p>
+            <div class="row row--wrap reader__tools">
+              <button type="button" class="btn btn--ghost btn--small" id="view-cleaned">View cleaned text</button>
+              <div class="size-btns" role="group" aria-label="Text size">
+                <button type="button" class="icon-btn icon-btn--small" id="text-smaller" aria-label="Smaller text" title="Smaller text"><span data-icon="textSmaller"></span></button>
+                <button type="button" class="icon-btn icon-btn--small" id="text-larger" aria-label="Larger text" title="Larger text"><span data-icon="textLarger"></span></button>
+              </div>
+            </div>
+          </header>
+          <div class="reader__body" id="reader-body" lang=""></div>
+        </article>
+
+        <button type="button" class="jump-btn" id="jump-current" hidden>
+          <span data-icon="target"></span>Jump to current
+        </button>
+      </section>
+
+      <!-- Library -------------------------------------------------------- -->
+      <section id="view-library" class="view" data-view="library" aria-labelledby="library-heading" hidden>
+        <div class="row row--between row--wrap">
+          <h1 id="library-heading" class="view-title">Library</h1>
+          <p class="muted" id="library-count"></p>
+        </div>
+        <p class="notice" id="library-warning" hidden>
+          Your browser isn't letting this app store data, so the library won't be kept after you close the page.
+        </p>
+        <ul class="library" id="library-list"></ul>
+        <div class="empty" id="library-empty" hidden>
+          <p class="muted">Articles you read are saved here with your place in them.</p>
+          <a class="btn btn--primary" href="#/add">Add an article</a>
+        </div>
+      </section>
+
+      <!-- Settings ------------------------------------------------------- -->
+      <section id="view-settings" class="view" data-view="settings" aria-labelledby="settings-heading" hidden>
+        <h1 id="settings-heading" class="view-title">Settings</h1>
+        <form id="settings-form" class="settings" onsubmit="return false">
+          <fieldset class="card">
+            <legend class="card__legend">Playback</legend>
+            <div class="field">
+              <label for="set-voice" class="label">Voice</label>
+              <select id="set-voice" class="select" data-voice-select></select>
+            </div>
+            <div class="field">
+              <label for="set-rate" class="label">Speed <output id="set-rate-out" class="pill">1.0×</output></label>
+              <input id="set-rate" type="range" min="0.5" max="3" step="0.1" class="range" />
+              <p class="hint">Speed never changes the voice's pitch.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="set-keepawake" />
+              <span class="switch__text">
+                Keep screen on while reading
+                <small class="hint" id="set-keepawake-hint">Speech often stops when a phone locks.</small>
+              </span>
+            </label>
+          </fieldset>
+
+          <fieldset class="card">
+            <legend class="card__legend">Reading view</legend>
+            <label class="switch">
+              <input type="checkbox" id="set-autoscroll" />
+              <span class="switch__text">Auto-scroll to the current sentence</span>
+            </label>
+            <div class="field">
+              <label for="set-textsize" class="label">Text size <output id="set-textsize-out" class="pill">19 px</output></label>
+              <input id="set-textsize" type="range" min="14" max="30" step="1" class="range" />
+            </div>
+            <div class="field">
+              <label for="set-theme" class="label">Theme</label>
+              <select id="set-theme" class="select">
+                <option value="system">Follow system</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </div>
+          </fieldset>
+
+          <fieldset class="card">
+            <legend class="card__legend">Text cleanup</legend>
+            <label class="switch">
+              <input type="checkbox" id="set-cleanup" />
+              <span class="switch__text">
+                Clean up new articles
+                <small class="hint">Removes ads, “Subscribe” / “Read more” lines, footnote markers like [1], and tidies spacing.</small>
+              </span>
+            </label>
+            <div class="field">
+              <label for="set-urlmode" class="label">Web addresses in the text</label>
+              <select id="set-urlmode" class="select">
+                <option value="link">Say “link”</option>
+                <option value="drop">Remove them</option>
+                <option value="keep">Read them out</option>
+              </select>
+            </div>
+          </fieldset>
+
+          <fieldset class="card">
+            <legend class="card__legend">Importing links</legend>
+            <label class="switch">
+              <input type="checkbox" id="set-fallback" />
+              <span class="switch__text">
+                Use a reader service when a site blocks direct import
+                <small class="hint">The article's address is sent to this service, which fetches the page and returns its text.</small>
+              </span>
+            </label>
+            <div class="field">
+              <label for="set-endpoint" class="label">Reader service address</label>
+              <div class="row">
+                <input id="set-endpoint" class="input" type="url" spellcheck="false" autocomplete="off" />
+                <button type="button" class="btn btn--ghost btn--small" id="set-endpoint-reset">Reset</button>
+              </div>
+              <p class="hint">The article link is added to the end, or replaces <code>{url}</code> / <code>{encodedUrl}</code> if present.</p>
+            </div>
+          </fieldset>
+
+          <section class="card about">
+            <h2 class="card__legend">About</h2>
+            <p class="muted">
+              Uses your browser's built-in voices, so the voices on offer depend on your device. Saved articles stay on
+              this device and work offline.
+            </p>
+            <p class="muted" id="about-engine"></p>
+          </section>
+        </form>
+      </section>
+    </main>
+
+    <!-- Player ------------------------------------------------------------ -->
+    <section class="player" id="player" aria-label="Player" hidden>
+      <div class="player__inner">
+        <div class="banner" id="banner" role="status" hidden>
+          <span class="banner__text" id="banner-text"></span>
+          <button type="button" class="btn btn--primary btn--small" id="banner-action">Resume</button>
+          <button type="button" class="icon-btn icon-btn--small" id="banner-close" aria-label="Dismiss"><span data-icon="close"></span></button>
+        </div>
+
+        <div class="player__options" id="player-options" hidden>
+          <div class="field">
+            <div class="row row--between">
+              <label for="speed" class="label">Speed</label>
+              <output id="speed-out" class="pill">1.0×</output>
+            </div>
+            <input id="speed" type="range" min="0.5" max="3" step="0.1" class="range" aria-describedby="speed-hint" />
+            <div class="chips" role="group" aria-label="Speed presets">
+              <button type="button" class="chip" data-rate="0.75">0.75×</button>
+              <button type="button" class="chip" data-rate="1">1×</button>
+              <button type="button" class="chip" data-rate="1.25">1.25×</button>
+              <button type="button" class="chip" data-rate="1.5">1.5×</button>
+              <button type="button" class="chip" data-rate="2">2×</button>
+            </div>
+            <p class="hint hint--warn" id="speed-hint" hidden>Some voices cap or distort above 2×.</p>
+          </div>
+          <div class="field">
+            <label for="voice" class="label">Voice</label>
+            <select id="voice" class="select" data-voice-select></select>
+          </div>
+        </div>
+
+        <div class="progress">
+          <input id="progress" type="range" min="0" max="0" step="1" value="0" class="range range--progress" aria-label="Position in article" />
+          <div class="progress__meta">
+            <span id="pos-label">—</span>
+            <span id="time-label"></span>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button type="button" class="icon-btn" id="btn-prev-para" aria-label="Previous paragraph" title="Previous paragraph"><span data-icon="prevPara"></span></button>
+          <button type="button" class="icon-btn" id="btn-prev" aria-label="Previous sentence" title="Previous sentence (←)"><span data-icon="prev"></span></button>
+          <button type="button" class="play-btn" id="btn-play" aria-label="Play" title="Play / pause (Space)"><span data-icon="play"></span></button>
+          <button type="button" class="icon-btn" id="btn-next" aria-label="Next sentence" title="Next sentence (→)"><span data-icon="next"></span></button>
+          <button type="button" class="icon-btn" id="btn-next-para" aria-label="Next paragraph" title="Next paragraph"><span data-icon="nextPara"></span></button>
+        </div>
+
+        <div class="controls controls--secondary">
+          <button type="button" class="icon-btn icon-btn--small" id="btn-stop" aria-label="Stop" title="Stop (keeps your place)"><span data-icon="stop"></span></button>
+          <button type="button" class="speed-btn" id="btn-options" aria-expanded="false" aria-controls="player-options" title="Speed and voice (↑ ↓)">
+            <span id="speed-label">1.0×</span><span class="speed-btn__voice" id="voice-label">Default voice</span><span data-icon="chevronDown"></span>
+          </button>
+          <span class="tooltip-wrap" id="download-wrap" title="Available when a premium voice is added.">
+            <button type="button" class="icon-btn icon-btn--small" id="btn-download" aria-label="Download audio" disabled><span data-icon="download"></span></button>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <dialog class="dialog" id="dialog">
+      <form method="dialog" class="dialog__form">
+        <h2 class="dialog__title" id="dialog-title"></h2>
+        <div class="dialog__body" id="dialog-body"></div>
+        <div class="dialog__actions" id="dialog-actions"></div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

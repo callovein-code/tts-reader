@@ -1,0 +1,25 @@
+{
+  "name": "tts-reader",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Paste or import an article and listen to it read aloud with your browser's built-in voices.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "idb": "^8.0.4"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
